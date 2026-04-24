@@ -27,10 +27,13 @@ QLv2 is not:
 - `peer`: one QLv2 endpoint
 - `XID`: a stable 16-byte peer identifier
 - `peer bundle`: public peer information: `version`, `xid`, `capabilities`, and ML-KEM public key
+- `pairing token`: an out-of-band secret that authorizes an `XX` pairing attempt
+- `pairing_id`: the visible identifier derived from a pairing token and carried on `XX` records
 - `session`: one live encrypted channel with directional keys and directional connection IDs
 - `record`: one complete QLv2 wire unit
 - `frame`: one logical item inside a session record
 - `stream`: one duplex byte stream inside a session
+- `route_id`: the application route carried once on the first initiator `StreamData` frame for a stream
 - `stream origin`: the peer that opened the stream
 - `origin lane`: bytes sent by the stream origin
 - `return lane`: bytes sent back toward the stream origin
@@ -44,29 +47,61 @@ QLv2 has two record types:
 
 Handshake records are large because they carry ML-KEM material. Session records are small and can carry multiple frames, including frames for different streams.
 
-Handshake records are routed by peer identity via visible `sender` and `recipient` XIDs. Session records are routed by `connection_id`.
+All whole-record sizes below include the outer 2-byte record header: `version` plus `record type`.
 
 QLv2 uses QUIC-style variable-length integers for several steady-state fields. A varint is 1, 2, 4, or 8 bytes and can represent values in the range `0..2^62-1`. This keeps small values compact while allowing very large record and stream number spaces.
 
 Today, varints are used for:
 
 - session record `seq`
-- `Ack.base_seq`
-- `StreamData` frame length
+- `Ack.largest_acked`
+- `Ack.block_count`
+- `Ack.first_range_len`
+- `Ack.gap`
+- `Ack.range_len`
 - `StreamData.stream_id`
 - `StreamData.offset`
+- `StreamData.route_id` when present
+- `StreamData.bytes_len`
 - `StreamWindow.stream_id`
 - `StreamWindow.maximum_offset`
 - `StreamClose.stream_id`
 
 ### Handshake records
 
-| Record | Size | Used when | Purpose |
-| --- | ---: | --- | --- |
-| `IK1` | 4793 bytes | initiator already knows the responder bundle | start a handshake toward a known responder |
-| `IK2` | 3203 bytes | second message of `IK` | finish the responder side of the handshake and establish the session |
-| `KK1` | 3187 bytes | both peers already know each other | start a handshake between already-known peers |
-| `KK2` | 3203 bytes | second message of `KK` | finish the responder side of the handshake and establish the session |
+QLv2 has two routed known-peer handshakes and one pairing handshake:
+
+- `IK` and `KK` carry a visible `sender` and `recipient` XID
+- `XX` carries a visible `pairing_id`
+
+#### IK
+
+Used when the initiator already knows the responder bundle.
+
+| Record | Size | Purpose |
+| --- | ---: | --- |
+| `IK1` | 4785 bytes | start a handshake toward a known responder |
+| `IK2` | 3195 bytes | complete `IK` and establish the session |
+
+#### KK
+
+Used when both peers already know each other.
+
+| Record | Size | Purpose |
+| --- | ---: | --- |
+| `KK1` | 3179 bytes | start a handshake between already-known peers |
+| `KK2` | 3195 bytes | complete `KK` and establish the session |
+
+#### XX
+
+Used when the initiator has received an out of band pairing token, and neither peer knows each other.
+
+| Record | Size | Purpose |
+| --- | ---: | --- |
+| `XX1` | 1595 bytes | start pairing |
+| `XX2` | 3201 bytes | send responder static identity and ciphertext |
+| `XX3` | 3217 bytes | send initiator static identity and ciphertext |
+| `XX4` | 1611 bytes | complete `XX` and establish the session |
 
 ### Session records
 
@@ -90,34 +125,44 @@ The visible session header is authenticated as AEAD AAD but is not encrypted.
 | Frame | Size | Purpose |
 | --- | ---: | --- |
 | `Ping` | 1 byte | keep the session alive when idle |
-| `Ack` | `10..17` bytes | acknowledge received session records |
+| `Unpair` | 1 byte | forget the currently bound peer and abort the session |
+| `Ack` | `4+` bytes | acknowledge received session records with ACK ranges |
 | `StreamWindow` | `3..17` bytes | extend per-stream send credit |
 | `StreamClose` | `5..12` bytes | abort one stream lane or both lanes |
 | `Close` | 3 bytes | close the whole session |
-| `StreamData` | `4..26 + payload_len` bytes | carry stream bytes and optional `fin` |
+| `StreamData` | `5..34 + payload_len` bytes | carry stream bytes, optional opener route, and optional `fin` |
 
 `StreamData` is the main steady-state frame:
 
-`1 kind + varint(frame_len) + varint(stream_id) + varint(offset) + 1 fin + payload_len`
+`1 kind + varint(stream_id) + varint(offset) + 1 flags + optional varint(route_id) + varint(bytes_len) + payload_len`
 
-Some useful minimum sizes for single-frame records:
+The flags byte carries:
+
+- `fin`
+- `header present`
+
+Some useful minimum whole-record sizes for single-frame records:
 
 | Record | Size | Meaning |
 | --- | ---: | --- |
 | `Ping` only | 36 bytes | idle keepalive |
+| `Unpair` only | 36 bytes | peer unpair |
+| `Ack` only | 39 bytes | smallest selective ack |
 | `Close` only | 38 bytes | session shutdown |
-| empty `StreamData` | 40 bytes | open or finish a stream lane without payload bytes |
+| empty `StreamData` without route header | 40 bytes | empty data or empty `fin` on an existing stream |
+| empty opener `StreamData` with a 1-byte `route_id` | 41 bytes | open a new stream without payload bytes |
 
 ## Handshake
 
-QLv2 currently supports two 2-message Noise-style handshake patterns:
+QLv2 currently supports three Noise-style handshake patterns:
 
-- `IK`: the initiator already knows the responder bundle
-- `KK`: both peers already know each other
+- `IK`: 2 messages, initiator already knows the responder bundle
+- `KK`: 2 messages, both peers already know each other
+- `XX`: 4 messages, peers authenticate through an out-of-band pairing token and exchange static identity during the handshake
 
-The handshake covers peer authentication and session establishment. There is no separate peer-level pairing record.
+The handshake covers peer authentication and session establishment.
 
-The handshake does five things:
+Each successful handshake does five things:
 
 1. authenticate which peer we are talking to
 2. derive a fresh transmit key and receive key
@@ -125,25 +170,38 @@ The handshake does five things:
 4. bind transport parameters into the transcript
 5. produce a `handshake_hash` for the completed exchange
 
-First-contact identity exchange is still partly out of band. `IK` removes the need for the responder to know the initiator in advance, but the initiator still needs the responder bundle before it can start.
+Today the only transport parameter is:
 
-Each handshake carries:
+- initial per-stream receive window
 
-- `handshake_id`: identifies one handshake attempt
-- `valid_until`: expiration time for that attempt
-- transport parameters: today this is initial per-stream receive credit
+Future transport parameters could include session-wide byte credit or record-size limits.
 
-Handshake rules:
+Each handshake attempt carries:
 
-- handshake start messages are replay-checked by `handshake_id`
-- expired handshake messages are rejected
-- simultaneous starts are resolved deterministically: `IK` beats `KK`; otherwise the initial ephemeral key breaks ties
-- handshake attempts time out and are dropped rather than being retransmitted in place
+- `handshake_id`: identifies one attempt and lets stale replies be ignored
+- transport parameters
 
-Session establishment is slightly asymmetric:
+`valid_until` is not currently part of the wire format. Handshake attempts instead expire by local timer.
 
-- the responder enters the connected state when it processes message 1 and constructs message 2
-- the initiator enters the connected state when it receives message 2
+### Pattern summary
+
+- `IK` lets the responder learn the initiator during handshake completion. The initiator still needs the responder bundle before it can start.
+- `KK` requires both peers to already know each other.
+- `XX` requires the responder to be armed for pairing and to recognize the visible `pairing_id` derived from the expected pairing token.
+
+### Handshake rules
+
+- attempts are identified by `handshake_id`
+- handshake messages are not retransmitted in place
+- simultaneous starts must converge deterministically
+- if `IK` and `KK` race, `IK` wins
+- same-pattern races break ties by ordering the initial ephemeral public keys
+- `XX` requires out-of-band authorization and uses visible `pairing_id` for lookup
+
+### Session establishment points
+
+- `IK` and `KK` complete after message 2 (1 RT)
+- `XX` completes after 4 messages (2 RTT)
 
 ## Session Model
 
@@ -173,6 +231,23 @@ An `Ack` means the peer:
 - decrypted it with the current session key
 - accepted its `seq`
 
+The ACK wire format is range-based, not bitmap-based. It carries:
+
+- `largest_acked`
+- `block_count`
+- `first_range_len`
+- zero or more `(gap, range_len)` blocks
+
+Ranges are encoded from highest sequence numbers down to lowest sequence numbers.
+
+Receivers track a recent accepted record window so they can:
+
+- reject duplicates
+- ignore records that are too old
+- emit selective ACK ranges
+
+Pending ACK state is also range-based. If there are too many disjoint ranges, older low ranges may be dropped. An emitted ACK may also be truncated by the remaining record budget.
+
 Retransmission works at the frame level:
 
 - every emitted session record gets a fresh `seq`
@@ -182,7 +257,9 @@ Retransmission works at the frame level:
 
 QLv2 does not resend the same logical record identity.
 
-There is no explicit `Nack` frame. Loss is inferred either from timeout or from later selective `Ack` state that makes it clear a record was not accepted.
+There is no explicit `Nack` frame. Loss is inferred from timeout or from later ACK state that no longer includes a record.
+
+Pure ACK-only records are fire-and-forget: they are not themselves retransmitted.
 
 Example:
 
@@ -207,10 +284,6 @@ If `seq = 10` is considered lost, its frame is restored and packed again with a 
 | `StreamData` | `stream_id=4 offset=0 bytes="hello"` |
 | `StreamData` | `stream_id=4 offset=5 bytes=" world"` |
 
-Receivers track a recent record window so they can:
-- reject duplicates
-- send selective acks with `base_seq + bitmap`
-
 ## Streams
 
 Streams are the application primitive.
@@ -229,14 +302,24 @@ Important properties:
 - different streams can make progress independently
 - record loss on one stream does not block unrelated streams
 
-A stream opens implicitly on the first valid `StreamData` or `StreamClose` for that remote stream ID. There is no separate open frame.
+There is no separate open frame.
+
+Locally, opening a stream allocates:
+
+- a new `stream_id`
+- an application `route_id`
+
+On the wire, the stream opener carries that `route_id` once, in the first initiator `StreamData` frame at `offset = 0`, using the optional `StreamHeader`.
 
 `StreamData` carries:
 
 - `stream_id`
 - `offset`
+- optional `StreamHeader { route_id }`
 - `fin`
 - bytes
+
+`StreamHeader` is only valid on the first initiator `StreamData` frame for a stream, at `offset = 0`.
 
 `fin` is graceful completion of one lane. It says "no more bytes on this lane" without aborting the other lane.
 
@@ -246,12 +329,14 @@ Flow control is per stream.
 
 During the handshake, each peer advertises an initial per-stream receive window. That becomes the initial send credit the remote peer can use on each stream.
 
-`StreamWindow` extends that credit by advertising a larger maximum offset.
+`StreamWindow` extends that credit by advertising a larger absolute `maximum_offset`.
 
 In practice, a stream is writable only when both are true:
 
 - local send buffering has room
 - peer-advertised stream credit allows more bytes
+
+Receive credit advances when the local application commits read bytes, not merely when bytes become readable. That is when the FSM emits a `StreamWindow` update.
 
 ## Close And Liveness
 
@@ -263,6 +348,13 @@ In practice, a stream is writable only when both are true:
 
 `Close` aborts the whole session.
 
+`Unpair` is stronger than `Close`:
+
+- it forgets the currently bound peer locally
+- it aborts the active session immediately
+- it may emit one final outbound `Unpair` frame
+- reconnect does not resume until a peer is paired again
+
 Idle sessions may send `Ping`. The peer does not answer with another ping; normal record acknowledgment is enough.
 
 Sessions also have local timers for:
@@ -273,9 +365,11 @@ Sessions also have local timers for:
 - keepalive ping interval
 - peer silence timeout
 
+If peer silence exceeds the configured timeout, the session closes with timeout.
+
 ## Security Properties
 
-The current handshake is ML-KEM-based and post-quantum focused.
+The current handshake family is ML-KEM-based and post-quantum focused.
 
 Session payloads are encrypted and authenticated. The session header stays visible so the receiver can route the record, but it is still authenticated as AEAD AAD.
 
