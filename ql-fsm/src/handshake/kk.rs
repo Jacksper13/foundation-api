@@ -75,9 +75,7 @@ pub fn handle_kk2(
             return Ok(());
         }
 
-        state
-            .handshake
-            .read_2(crypto, message)?;
+        state.handshake.read_2(crypto, message)?;
     }
 
     let LinkState::KkInitiator(state) = fsm.state.link.take() else {

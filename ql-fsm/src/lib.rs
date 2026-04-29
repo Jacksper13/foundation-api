@@ -39,9 +39,7 @@ use ql_wire::{
 };
 pub use session::{SessionEvent, StreamReadIter, StreamWriter};
 
-use crate::{
-    state::{LinkState, QlFsmState},
-};
+use crate::state::{LinkState, QlFsmState};
 
 /// connection state for the bound peer
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

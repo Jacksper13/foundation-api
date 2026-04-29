@@ -202,7 +202,7 @@ impl KkHandshake {
             crypto,
             header,
             HandshakeKind::Kk1,
-            &meta,
+            meta,
             self.local_transport_params,
         );
         let (skem_ciphertext, skem_secret) =
@@ -242,7 +242,7 @@ impl KkHandshake {
             crypto,
             header,
             HandshakeKind::Kk2,
-            &meta,
+            meta,
             self.local_transport_params,
         );
         let remote_ephemeral = self
@@ -271,11 +271,7 @@ impl KkHandshake {
         })
     }
 
-    pub fn read_1(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Kk1,
-    ) -> Result<(), WireError> {
+    pub fn read_1(&mut self, crypto: &impl QlCrypto, message: &Kk1) -> Result<(), WireError> {
         if self.step != KkStep::Recv1 {
             return Err(WireError::InvalidState);
         }
@@ -286,7 +282,7 @@ impl KkHandshake {
             crypto,
             message.header,
             HandshakeKind::Kk1,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
         self.symmetric
@@ -303,11 +299,7 @@ impl KkHandshake {
         Ok(())
     }
 
-    pub fn read_2(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Kk2,
-    ) -> Result<(), WireError> {
+    pub fn read_2(&mut self, crypto: &impl QlCrypto, message: &Kk2) -> Result<(), WireError> {
         if self.step != KkStep::Recv2 {
             return Err(WireError::InvalidState);
         }
@@ -318,7 +310,7 @@ impl KkHandshake {
             crypto,
             message.header,
             HandshakeKind::Kk2,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
         let local_ephemeral = self

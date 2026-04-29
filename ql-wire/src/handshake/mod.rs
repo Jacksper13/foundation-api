@@ -393,7 +393,7 @@ fn mix_hash_routed_handshake(
     crypto: &impl QlCrypto,
     header: HandshakeHeader,
     kind: HandshakeKind,
-    meta: &HandshakeMeta,
+    meta: HandshakeMeta,
     transport_params: TransportParams,
 ) {
     mix_hash_handshake_preamble(
@@ -411,7 +411,7 @@ fn mix_hash_pairing_handshake(
     crypto: &impl QlCrypto,
     header: XxHeader,
     kind: HandshakeKind,
-    meta: &HandshakeMeta,
+    meta: HandshakeMeta,
     transport_params: TransportParams,
 ) {
     mix_hash_handshake_preamble(
@@ -429,7 +429,7 @@ fn mix_hash_handshake_preamble(
     crypto: &impl QlCrypto,
     header: &[u8],
     kind: HandshakeKind,
-    meta: &HandshakeMeta,
+    meta: HandshakeMeta,
     transport_params: TransportParams,
 ) {
     symmetric.mix_hash(crypto, HANDSHAKE_PREAMBLE_DOMAIN);

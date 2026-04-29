@@ -76,9 +76,7 @@ pub fn handle_ik2(
             return Ok(());
         }
 
-        state
-            .handshake
-            .read_2(crypto, message)?;
+        state.handshake.read_2(crypto, message)?;
     }
 
     let LinkState::IkInitiator(state) = fsm.state.link.take() else {

@@ -33,10 +33,10 @@ fn record_ack(seq: RecordSeq) -> RecordAck {
 const REFUSED: StreamCloseCode = StreamCloseCode(1);
 const TIMEOUT: StreamCloseCode = StreamCloseCode(2);
 
-fn header(value: u64) -> Option<StreamHeader> {
-    Some(StreamHeader {
+fn header(value: u64) -> StreamHeader {
+    StreamHeader {
         route_id: route_id(value),
-    })
+    }
 }
 
 fn opened(stream_id: StreamId) -> SessionEvent {
@@ -284,7 +284,7 @@ fn commit_stream_read_is_what_advances_stream_window() {
     let data = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: false,
         bytes: b"hi".to_vec(),
     })];
@@ -333,7 +333,7 @@ fn pure_ack_only_records_are_fire_and_forget() {
     let record = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: false,
         bytes: b"hi".to_vec(),
     })];
@@ -363,7 +363,7 @@ fn inbound_stream_data_emits_opened_and_readable() {
     let record = vec![SessionFrame::StreamData(ql_wire::StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: true,
         bytes: b"hello".to_vec(),
     })];
@@ -389,7 +389,7 @@ fn inbound_empty_fin_emits_finished_immediately() {
     let record = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: true,
         bytes: Vec::new(),
     })];
@@ -465,7 +465,7 @@ fn duplicate_stream_data_is_not_redelivered() {
     let record = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: false,
         bytes: b"hi".to_vec(),
     })];
@@ -512,7 +512,7 @@ fn late_remote_stream_data_after_close_is_ignored() {
     let data = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: false,
         bytes: b"hello".to_vec(),
     })];
@@ -546,7 +546,7 @@ fn duplicate_finished_remote_data_after_reap_is_ignored() {
     let record = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: true,
         bytes: b"hello".to_vec(),
     })];
@@ -575,7 +575,7 @@ fn duplicate_finished_remote_data_before_read_is_ignored() {
     let record = vec![SessionFrame::StreamData(StreamData {
         stream_id,
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: true,
         bytes: b"hello".to_vec(),
     })];
@@ -683,7 +683,7 @@ fn close_does_not_ack_rejected_record_seq() {
     let invalid = vec![SessionFrame::StreamData(StreamData {
         stream_id: stream_id(0),
         offset: offset(0),
-        header: header(1),
+        header: Some(header(1)),
         fin: false,
         bytes: b"bad".to_vec(),
     })];

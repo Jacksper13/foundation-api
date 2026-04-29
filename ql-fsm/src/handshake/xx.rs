@@ -81,9 +81,7 @@ pub fn handle_xx2(
             return Ok(());
         }
 
-        state
-            .handshake
-            .read_2(crypto, message)?;
+        state.handshake.read_2(crypto, message)?;
         let outbound = state.handshake.write_3(crypto, message.meta)?;
         fsm.state.handshake = None;
         enqueue_handshake(fsm, QlHandshakeRecord::Xx3(outbound));
@@ -105,9 +103,7 @@ pub fn handle_xx3(
         return Ok(());
     }
 
-    state
-        .handshake
-        .read_3(crypto, message)?;
+    state.handshake.read_3(crypto, message)?;
     let handshake_meta = state.handshake_meta;
     let LinkState::XxResponder(mut state) = fsm.state.link.take() else {
         unreachable!("active XX responder was checked above");
@@ -134,9 +130,7 @@ pub fn handle_xx4(
             return Ok(());
         }
 
-        state
-            .handshake
-            .read_4(crypto, message)?;
+        state.handshake.read_4(crypto, message)?;
     }
 
     let LinkState::XxInitiator(state) = fsm.state.link.take() else {

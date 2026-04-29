@@ -295,7 +295,7 @@ impl XxHandshake {
             crypto,
             header,
             HandshakeKind::Xx1,
-            &meta,
+            meta,
             self.local_transport_params,
         );
         mix_psk_pairing_token(&mut self.symmetric, crypto, self.pairing_token);
@@ -314,11 +314,7 @@ impl XxHandshake {
         })
     }
 
-    pub fn read_1(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Xx1,
-    ) -> Result<(), WireError> {
+    pub fn read_1(&mut self, crypto: &impl QlCrypto, message: &Xx1) -> Result<(), WireError> {
         if self.step != XxStep::Recv1 {
             return Err(WireError::InvalidState);
         }
@@ -329,7 +325,7 @@ impl XxHandshake {
             crypto,
             message.header,
             HandshakeKind::Xx1,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
         mix_psk_pairing_token(&mut self.symmetric, crypto, self.pairing_token);
@@ -356,7 +352,7 @@ impl XxHandshake {
             crypto,
             header,
             HandshakeKind::Xx2,
-            &meta,
+            meta,
             self.local_transport_params,
         );
 
@@ -381,11 +377,7 @@ impl XxHandshake {
         })
     }
 
-    pub fn read_2(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Xx2,
-    ) -> Result<(), WireError> {
+    pub fn read_2(&mut self, crypto: &impl QlCrypto, message: &Xx2) -> Result<(), WireError> {
         if self.step != XxStep::Recv2 {
             return Err(WireError::InvalidState);
         }
@@ -396,7 +388,7 @@ impl XxHandshake {
             crypto,
             message.header,
             HandshakeKind::Xx2,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
 
@@ -433,7 +425,7 @@ impl XxHandshake {
             crypto,
             header,
             HandshakeKind::Xx3,
-            &meta,
+            meta,
             self.local_transport_params,
         );
 
@@ -457,11 +449,7 @@ impl XxHandshake {
         })
     }
 
-    pub fn read_3(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Xx3,
-    ) -> Result<(), WireError> {
+    pub fn read_3(&mut self, crypto: &impl QlCrypto, message: &Xx3) -> Result<(), WireError> {
         if self.step != XxStep::Recv3 {
             return Err(WireError::InvalidState);
         }
@@ -476,7 +464,7 @@ impl XxHandshake {
             crypto,
             message.header,
             HandshakeKind::Xx3,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
 
@@ -508,7 +496,7 @@ impl XxHandshake {
             crypto,
             header,
             HandshakeKind::Xx4,
-            &meta,
+            meta,
             self.local_transport_params,
         );
 
@@ -529,11 +517,7 @@ impl XxHandshake {
         })
     }
 
-    pub fn read_4(
-        &mut self,
-        crypto: &impl QlCrypto,
-        message: &Xx4,
-    ) -> Result<(), WireError> {
+    pub fn read_4(&mut self, crypto: &impl QlCrypto, message: &Xx4) -> Result<(), WireError> {
         if self.step != XxStep::Recv4 {
             return Err(WireError::InvalidState);
         }
@@ -548,7 +532,7 @@ impl XxHandshake {
             crypto,
             message.header,
             HandshakeKind::Xx4,
-            &message.meta,
+            message.meta,
             message.transport_params,
         );
 

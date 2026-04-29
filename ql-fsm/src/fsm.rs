@@ -1,7 +1,4 @@
-use std::{
-    collections::VecDeque,
-    time::Instant,
-};
+use std::{collections::VecDeque, time::Instant};
 
 use bytes::Bytes;
 use ql_wire::{self as wire, QlCrypto, RouteId, SessionCloseCode, StreamId, WireDecode};
@@ -149,8 +146,7 @@ pub fn receive(
                 let frames = wire::parse_session_frames(plaintext);
 
                 let mut emit = EventSink::new(events);
-                conn.session
-                    .receive(state.now, seq, frames, &mut emit);
+                conn.session.receive(state.now, seq, frames, &mut emit);
                 emit.termination
             };
 
@@ -223,8 +219,7 @@ pub fn take_next_write(fsm: &mut QlFsm, crypto: &impl QlCrypto) -> Option<Outbou
 pub fn complete_write(fsm: &mut QlFsm, write_id: WriteId, success: bool) {
     let QlFsm { state, .. } = fsm;
     if let Some(conn) = state.link.connected_mut() {
-        conn.session
-            .complete_write(state.now, write_id.0, success);
+        conn.session.complete_write(state.now, write_id.0, success);
     }
 }
 

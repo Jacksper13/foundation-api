@@ -26,8 +26,8 @@ enum Side {
 impl Side {
     fn idx(self) -> usize {
         match self {
-            Side::A => 0,
-            Side::B => 1,
+            Self::A => 0,
+            Self::B => 1,
         }
     }
 }
