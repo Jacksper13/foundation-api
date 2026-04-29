@@ -182,19 +182,29 @@ impl StreamTx {
         max_payload: usize,
         peer_max_offset: u64,
     ) -> Option<StreamTxRange> {
-        // TODO: coalesce a lost range with contiguous unsent tail bytes when they fit in the same
-        // transmit budget. That would let a repacked record send one larger StreamData frame
-        // instead of retransmitting the lost prefix first and the new tail later.
+        let budget_end = |start: u64| {
+            start
+                .saturating_add(max_payload as u64)
+                .min(peer_max_offset)
+        };
+
+        // prefer the lowest lost bytes before sending new bytes
         if let Some(range) = self.retransmits.peek_min() {
-            let end = range
-                .end
-                .min(range.start.saturating_add(max_payload as u64))
-                .min(peer_max_offset);
+            let mut end = range.end.min(budget_end(range.start));
+
+            // extend only when lost bytes end where unsent bytes begin
+            if end == range.end && range.end == self.unsent {
+                end = self.end_offset().min(budget_end(range.start));
+            }
+
             if end > range.start {
                 let range = self.retransmits.pop_min().unwrap();
                 if end < range.end {
                     self.retransmits.insert(end..range.end);
                 }
+
+                // mark any new bytes in this frame as sent
+                self.unsent = self.unsent.max(end);
                 return Some(StreamTxRange {
                     offset: range.start,
                     len: usize::try_from(end - range.start).unwrap(),
@@ -203,11 +213,9 @@ impl StreamTx {
             }
         }
 
+        // send bytes that have not been sent yet
         if self.unsent < self.end_offset() {
-            let end = self
-                .end_offset()
-                .min(self.unsent.saturating_add(max_payload as u64))
-                .min(peer_max_offset);
+            let end = self.end_offset().min(budget_end(self.unsent));
             if end > self.unsent {
                 let start = self.unsent;
                 self.unsent = end;
@@ -219,11 +227,15 @@ impl StreamTx {
             }
         }
 
-        let final_offset = self.final_offset.filter(|final_offset| {
-            matches!(final_offset.state, SendState::Lost | SendState::Unsent)
-                && final_offset.offset <= peer_max_offset
-        })?;
-        self.final_offset.as_mut().unwrap().state = SendState::Sent;
+        // send a fin after all data has been sent
+        let final_offset =
+            self.final_offset
+                .as_mut()
+                .filter(|TrackedFinalOffset { offset, state }| {
+                    (*state == SendState::Lost || *state == SendState::Unsent)
+                        && *offset <= peer_max_offset
+                })?;
+        final_offset.state = SendState::Sent;
         Some(StreamTxRange {
             offset: final_offset.offset,
             len: 0,
@@ -375,7 +387,7 @@ mod tests {
     use super::{StreamTx, StreamTxRange};
 
     #[test]
-    fn append_tracks_unsent_tail() {
+    fn append_tracks_unsent_bytes() {
         let mut tx = StreamTx::new();
         tx.append(Bytes::from_static(b"abc"));
         tx.append(Bytes::from_static(b"de"));
@@ -391,7 +403,7 @@ mod tests {
     }
 
     #[test]
-    fn lost_range_is_selected_before_unsent_tail() {
+    fn lost_range_is_selected_before_unsent_bytes() {
         let mut tx = StreamTx::new();
         tx.append(Bytes::from_static(b"abcdef"));
 
@@ -402,6 +414,81 @@ mod tests {
             tx.poll_transmit(3, u64::MAX),
             Some(StreamTxRange {
                 offset: 0,
+                len: 3,
+                fin: false,
+            })
+        );
+    }
+
+    #[test]
+    fn lost_range_coalesces_contiguous_unsent_bytes() {
+        let mut tx = StreamTx::new();
+        tx.append(Bytes::from_static(b"abc"));
+
+        let first = tx.poll_transmit(3, u64::MAX).unwrap();
+        tx.retransmit(first);
+        tx.append(Bytes::from_static(b"def"));
+
+        assert_eq!(
+            tx.poll_transmit(6, u64::MAX),
+            Some(StreamTxRange {
+                offset: 0,
+                len: 6,
+                fin: false,
+            })
+        );
+        assert_eq!(tx.poll_transmit(6, u64::MAX), None);
+    }
+
+    #[test]
+    fn lost_range_coalesces_only_new_bytes_that_fit() {
+        let mut tx = StreamTx::new();
+        tx.append(Bytes::from_static(b"abc"));
+
+        let first = tx.poll_transmit(3, u64::MAX).unwrap();
+        tx.retransmit(first);
+        tx.append(Bytes::from_static(b"def"));
+
+        assert_eq!(
+            tx.poll_transmit(5, u64::MAX),
+            Some(StreamTxRange {
+                offset: 0,
+                len: 5,
+                fin: false,
+            })
+        );
+        assert_eq!(
+            tx.poll_transmit(6, u64::MAX),
+            Some(StreamTxRange {
+                offset: 5,
+                len: 1,
+                fin: false,
+            })
+        );
+    }
+
+    #[test]
+    fn non_contiguous_lost_range_does_not_coalesce_unsent_bytes() {
+        let mut tx = StreamTx::new();
+        tx.append(Bytes::from_static(b"abcdef"));
+
+        let first = tx.poll_transmit(3, u64::MAX).unwrap();
+        let _second = tx.poll_transmit(3, u64::MAX).unwrap();
+        tx.retransmit(first);
+        tx.append(Bytes::from_static(b"ghi"));
+
+        assert_eq!(
+            tx.poll_transmit(6, u64::MAX),
+            Some(StreamTxRange {
+                offset: 0,
+                len: 3,
+                fin: false,
+            })
+        );
+        assert_eq!(
+            tx.poll_transmit(6, u64::MAX),
+            Some(StreamTxRange {
+                offset: 6,
                 len: 3,
                 fin: false,
             })
