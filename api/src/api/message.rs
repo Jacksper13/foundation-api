@@ -14,7 +14,7 @@ use crate::{
         FirmwareFetchEvent, FirmwareFetchRequest, FirmwareInstallEvent, FirmwareUpdateCheckRequest,
         FirmwareUpdateCheckResponse,
     },
-    fx::{ExchangeRate, ExchangeRateHistory},
+    fx::{ExchangeRate, ExchangeRateHistory, PrimeFiatPreference},
     pairing::{PairingRequest, PairingResponse, UnpairingRequest, UnpairingResponse},
     scv::SecurityCheck,
     status::{DeviceStatus, EnvoyStatus, Heartbeat, TimezoneRequest, TimezoneResponse},
@@ -132,4 +132,9 @@ pub enum QuantumLinkMessage {
     UnpairingRequest(UnpairingRequest),
     #[n(36)]
     UnpairingResponse(UnpairingResponse),
+
+    // Tags 37-39 are reserved on `main` (DeviceNameUpdate, MagicBackupV2 request/response).
+    // Keep tag 40 here so wire format matches the upstream PR.
+    #[n(40)]
+    PrimeFiatPreference(PrimeFiatPreference),
 }
