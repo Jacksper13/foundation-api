@@ -134,7 +134,7 @@ pub enum QuantumLinkMessage {
     UnpairingResponse(UnpairingResponse),
 
     // Tags 37-39 are reserved on `main` (DeviceNameUpdate, MagicBackupV2 request/response).
-    // Keep tag 40 here so wire format matches the upstream PR.
+    // Keep tag 40 here so wire format matches the upstream PR. Skipped tags must not be reused.
     #[n(40)]
     PrimeFiatPreference(PrimeFiatPreference),
 }
